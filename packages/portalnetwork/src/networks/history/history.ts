@@ -266,18 +266,23 @@ export class HistoryNetwork extends BaseNetwork {
       }
       const beacon = this.portal.network()['0x500c'] as BeaconNetwork | undefined
       if (beacon !== undefined && beacon.lightClient?.status === RunStatusCode.started) {
+        let validated = false
         try {
-          verifyHistoricalSummariesHeaderProof(
+          validated = verifyHistoricalSummariesHeaderProof(
             deserializedProof,
             header.hash(),
             beacon.historicalSummaries,
             beacon.beaconConfig,
           )
-          this.logger(`Successfully verified proof for block header ${header.number}`)
-        } catch {
-          this.logger('Received post-capella block header with invalid proof')
-          // TODO: throw new Error('Received post-merge block header with invalid proof')
+        } catch (err: any) {
+          const msg = `Unable to validate proof for post-capella header: ${err.message}`
+          this.logger(msg)
+          throw new Error(msg)
         }
+        if (!validated) {
+          throw new Error('Unable to validate proof for post-capella header')
+        }
+        this.logger(`Successfully verified proof for block header ${header.number}`)
       } else {
         this.logger(
           'Received post-capella block but Beacon light client is not running so cannot verify proof',

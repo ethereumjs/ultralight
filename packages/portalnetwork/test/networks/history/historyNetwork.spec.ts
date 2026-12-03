@@ -8,12 +8,15 @@ import {
 } from '@ethereumjs/block'
 import * as RLP from '@ethereumjs/rlp'
 import { bytesToHex, hexToBytes, randomBytes } from '@ethereumjs/util'
+import { RunStatusCode } from '@lodestar/light-client'
+import { ssz } from '@lodestar/types'
 import { assert, describe, it } from 'vitest'
 
 import {
   AccumulatorProofType,
   BlockHeaderWithProof,
   HistoricalRootsBlockProof,
+  HistoricalSummariesBlockProofDeneb,
   HistoryNetworkContentType,
   NetworkId,
   TransportLayer,
@@ -24,7 +27,7 @@ import {
   sszEncodeBlockBody,
 } from '../../../src/index.js'
 
-import type { HistoryNetwork } from '../../../src/index.js'
+import type { BeaconNetwork, HistoryNetwork } from '../../../src/index.js'
 
 const require = createRequire(import.meta.url)
 const testBlocks = require('../../testData/testBlocksForHistory.json')
@@ -215,6 +218,49 @@ describe('Header Tests', async () => {
       assert.fail('should have thrown')
     } catch (err: any) {
       assert.isTrue(err.message.includes('Unable to validate proof'))
+    }
+  })
+})
+
+describe('Post-Capella Header Tests', async () => {
+  const node = await createPortalNetwork({
+    bindAddress: '127.0.0.1',
+    transport: TransportLayer.WEB,
+    supportedNetworks: [
+      { networkId: NetworkId.HistoryNetwork },
+      { networkId: NetworkId.BeaconChainNetwork },
+    ],
+  })
+  const network = node.networks.get(NetworkId.HistoryNetwork) as HistoryNetwork
+  const beacon = node.networks.get(NetworkId.BeaconChainNetwork) as BeaconNetwork
+  const historicalSummariesJson = require('../../integration/testdata/historicalSummaries/historicalSummariesSlot11708928.json')
+  beacon.historicalSummaries = ssz.electra.BeaconState.fields.historicalSummaries.fromJson(
+    historicalSummariesJson.data.historical_summaries,
+  )
+  beacon.lightClient = { status: RunStatusCode.started } as BeaconNetwork['lightClient']
+  const headerWithProof = BlockHeaderWithProof.deserialize(
+    hexToBytes(require('../../integration/testdata/postCapellaData/header_with_proof.json')),
+  )
+  const header = createBlockHeaderFromRLP(headerWithProof.header, { setHardfork: true })
+
+  it('should validate a post-Capella header proof', async () => {
+    const res = await network.validateHeader(BlockHeaderWithProof.serialize(headerWithProof), {
+      blockHash: bytesToHex(header.hash()),
+    })
+    assert.deepEqual(res, header.hash())
+  })
+  it('should not validate a post-Capella header with an invalid proof', async () => {
+    const proof = HistoricalSummariesBlockProofDeneb.deserialize(headerWithProof.proof)
+    proof.beaconBlockRoot = randomBytes(32)
+    const fakeProof = BlockHeaderWithProof.serialize({
+      header: headerWithProof.header,
+      proof: HistoricalSummariesBlockProofDeneb.serialize(proof),
+    })
+    try {
+      await network.validateHeader(fakeProof, { blockHash: bytesToHex(header.hash()) })
+      assert.fail('should have thrown')
+    } catch (err: any) {
+      assert.equal(err.message, 'Unable to validate proof for post-capella header')
     }
   })
 })
