@@ -213,6 +213,29 @@ describe('Bellatrix - Capella header proof tests', () => {
       verifyHistoricalRootsHeaderProof(fluffyProof, hexToBytes(testVector.execution_block_header)),
     )
   })
+  it('should not verify a proof with a slot past the last historical root', () => {
+    const testString = readFileSync(resolve(__dirname, './testData/fluffyPostMergeProof.yaml'), {
+      encoding: 'utf-8',
+    })
+    const testVector: {
+      execution_block_header: string
+      beacon_block_proof: string
+      beacon_block_root: string
+      historical_roots_proof: string
+      slot: string
+    } = yaml.load(testString) as any
+    const fluffyProof = HistoricalRootsBlockProof.fromJson({
+      beaconBlockProof: testVector.beacon_block_proof,
+      historicalRootsProof: testVector.historical_roots_proof,
+      slot: testVector.slot,
+      beaconBlockRoot: testVector.beacon_block_root,
+      executionBlockHeader: testVector.execution_block_header,
+    })
+    fluffyProof.slot = BigInt(historicalRoots.length) * 8192n
+    assert.isFalse(
+      verifyHistoricalRootsHeaderProof(fluffyProof, hexToBytes(testVector.execution_block_header)),
+    )
+  })
 })
 
 describe('it should verify a post-Capella header proof', () => {
@@ -237,6 +260,37 @@ describe('it should verify a post-Capella header proof', () => {
       verifyHistoricalSummariesHeaderProof(
         headerProof,
         hexToBytes('0xb2044cada59c3479ed264454466610e84fa852547138ccc12a874e921779a983'),
+        historicalSummaries,
+        forkConfig,
+      ),
+    )
+  })
+  it('should not verify a proof with a slot outside the historical summaries', async () => {
+    const historicalSummariesJson = await import('./testData/Historical_Summaries_Era_1198.json')
+
+    const historicalSummaries = ssz.deneb.BeaconState.fields.historicalSummaries.fromJson(
+      historicalSummariesJson.default,
+    )
+    const elBlockHash = hexToBytes(
+      '0xb2044cada59c3479ed264454466610e84fa852547138ccc12a874e921779a983',
+    )
+    const headerProof = HistoricalSummariesBlockProofDeneb.fromJson(proof)
+    // Last slot before the first historical summary (era 758)
+    headerProof.slot = 758n * 8192n - 1n
+    assert.isFalse(
+      verifyHistoricalSummariesHeaderProof(
+        headerProof,
+        elBlockHash,
+        historicalSummaries,
+        forkConfig,
+      ),
+    )
+    // First slot after the last historical summary
+    headerProof.slot = BigInt(758 + historicalSummaries.length) * 8192n
+    assert.isFalse(
+      verifyHistoricalSummariesHeaderProof(
+        headerProof,
+        elBlockHash,
         historicalSummaries,
         forkConfig,
       ),
