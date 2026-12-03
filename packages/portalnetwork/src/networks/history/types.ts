@@ -231,7 +231,7 @@ export const EphemeralHeaderFindContentKey = new ContainerType({
   ancestorCount: new UintNumberType(1),
 })
 
-export const MAX_EPHEMERAL_HEADERS_PAYLOAD = 255 // the max number of headers that can be sent in an ephemeral headers payload
+export const MAX_EPHEMERAL_HEADERS_PAYLOAD = 256 // the max number of headers that can be sent in an ephemeral headers payload
 export const EphemeralHeaderPayload = new ListCompositeType(
   BlockHeader,
   MAX_EPHEMERAL_HEADERS_PAYLOAD,
