@@ -351,6 +351,8 @@ export const verifyHistoricalRootsHeaderProof = (
   }>,
   elBlockHash: Uint8Array,
 ) => {
+  const historicalRoot = historicalRoots[Number(slotToHistoricalBatch(proof.slot))]
+  if (historicalRoot === undefined) return false
   const batchIndex = slotToHistoricalBatchIndex(proof.slot)
   const historicalRootsPath = ssz.phase0.HistoricalBatch.getPathInfo([
     'blockRoots',
@@ -365,7 +367,7 @@ export const verifyHistoricalRootsHeaderProof = (
   if (
     equalsBytes(
       reconstructedBatch.hashTreeRoot(),
-      hexToBytes(historicalRoots[Number(slotToHistoricalBatch(proof.slot))] as PrefixedHexString),
+      hexToBytes(historicalRoot as PrefixedHexString),
     ) === false
   )
     return false
@@ -394,6 +396,11 @@ export const verifyHistoricalSummariesHeaderProof = (
   historicalSummaries: { blockSummaryRoot: Uint8Array; stateSummaryRoot: Uint8Array }[],
   chainConfig: ForkConfig,
 ) => {
+  // The HistoricalSummaries array starts with era 758 so we have to subtract that from the actual
+  // era in which a slot occurs when retrieving the index in the Historical Summaries Array
+  const historicalSummary =
+    historicalSummaries[Number(slotToHistoricalBatch(proof.slot)) - CAPELLA_ERA]
+  if (historicalSummary === undefined) return false
   const eraIndex = slotToHistoricalBatchIndex(proof.slot)
   const forkName = chainConfig.getForkName(Number(proof.slot))
   const historicalSummariesPath = ssz[forkName].BeaconState.fields.blockRoots.getPathInfo([
@@ -407,12 +414,7 @@ export const verifyHistoricalSummariesHeaderProof = (
   })
 
   if (
-    equalsBytes(
-      reconstructedBatch.hashTreeRoot(),
-      // The HistoricalSummaries array starts with era 758 so we have to subtract that from the actual
-      // era in which a slot occurs when retrieving the index in the Historical Summaries Array
-      historicalSummaries[Number(slotToHistoricalBatch(proof.slot)) - CAPELLA_ERA].blockSummaryRoot,
-    ) === false
+    equalsBytes(reconstructedBatch.hashTreeRoot(), historicalSummary.blockSummaryRoot) === false
   ) {
     return false
   }
